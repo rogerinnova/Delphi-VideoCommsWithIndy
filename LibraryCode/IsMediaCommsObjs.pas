@@ -65,8 +65,8 @@ Type
 {$ENDIF}
     Class procedure StringAsStrm(AData: AnsiString; AStm: TStream);
     Class function StreamAsString(AStrm: TStream): AnsiString;
+    // From IsStrUtl
     function GetOutGoingGraphicsRequested: Boolean;
-     // From IsStrUtl
   Protected
     function DoFullDuplexIncomingAction(AData: AnsiString): Boolean; override;
     procedure SyncedIncomingGraph;
@@ -95,7 +95,8 @@ Type
     Property OnInComingGraphic: TInGraphicProc Read FOnInComingGraphic
       write FOnInComingGraphic;
     Property InComingGraphicsActive: Boolean read FOpenGraphicChannelToActiveRx;
-    Property OutGoingGraphicsRequested: Boolean read GetOutGoingGraphicsRequested;
+    Property OutGoingGraphicsRequested: Boolean
+      read GetOutGoingGraphicsRequested;
     Property LastRxOrAcknowledgeGraphic: TTimeSpan
       read FLastRxOrAcknowledgeGraphic;
   end;
@@ -110,6 +111,7 @@ Function DecodeMediaCommand(Out AData: AnsiString; ACommand: AnsiString)
 
 Var
   MediaCommandArray: Array [OpenTraffic .. NullMediaCmd] of AnsiString;
+
 Const
 {$ELSE}
 Const
@@ -125,7 +127,7 @@ Const
   ObjStmGraphEnd = 11;
 
 Var
-  CBitmapDelayms: integer = 6000;
+  CBitmapDelayms: integer = 30000;
   cVideoInactiveTime: TTimeSpan;
   // Set in inititalize
 
@@ -277,14 +279,14 @@ begin
         Begin
           FOutGoingGraphicsRequested := true;
           FLastRxOrAcknowledgeGraphic := FLastFullDplxIncoming;
-          If not TestTimeStamp(AData, 30000) then
+          If not TestTimeStamp(AData, CBitmapDelayms) then
             LogTimeStampFail(AData, 'Fail Open Traffic Timer');
         End;
       CloseTraffic:
         Begin
           FOutGoingGraphicsRequested := false;
           // FOpenGraphicChannelToActiveRx := false;
-          If not TestTimeStamp(AData) then
+          If not TestTimeStamp(AData, CBitmapDelayms) then
             LogTimeStampFail(AData, 'Fail Close Traffic Timer');
         End;
       AcceptFMXBitmap:
@@ -324,8 +326,9 @@ begin
       CloseTxCircuit:
         Begin
           StageComplete := 'Start CloseTxCircuit';
-          If not TestTimeStamp(AData) then
-            LogTimeStampFail(AData, 'Fail Close Traffic Timer CloseTxCircuit');
+          // If not TestTimeStamp(AData,CBitmapDelayms) then
+          // LogTimeStampFail(AData, 'Fail Close Traffic Timer CloseTxCircuit');
+          ApplicationFlagThreadMsg(Self, 'Close Traffic Command');
           Free;
         End;
       NullMediaCmd:
@@ -363,6 +366,7 @@ end;
 
 Function TVideoComsChannel.GraphicCopy(AExisting: TGraphic): TGraphic;
 {$ELSE}
+
 Function TVideoComsChannel.GraphicCopy(AExisting: TBitMap): TBitMap;
 {$ENDIF}
 Var
@@ -402,18 +406,17 @@ begin
   end;
 end;
 
-
 function TVideoComsChannel.GetOutGoingGraphicsRequested: Boolean;
 Var
-  Tst:TTimeSpan;
+  Tst: TTimeSpan;
 begin
   if FOutGoingGraphicsRequested then
-    Begin
-     Tst := FLastRxOrAcknowledgeGraphic + cVideoInactiveTime;
-     if FChnlStopWatch.Elapsed>Tst then
-       FOutGoingGraphicsRequested := False;
-    End;
-  Result:=FOutGoingGraphicsRequested;
+  Begin
+    Tst := FLastRxOrAcknowledgeGraphic + cVideoInactiveTime;
+    if FChnlStopWatch.Elapsed > Tst then
+      FOutGoingGraphicsRequested := false;
+  End;
+  Result := FOutGoingGraphicsRequested;
 end;
 
 function TVideoComsChannel.OpenChannel: Boolean;
@@ -747,8 +750,8 @@ begin
   End;
 end;
 
-
 Initialization
+
 cVideoInactiveTime := TTimeSpan.FromMinutes(2); // 2 minutes
 {$IFDEF NextGen}
 MediaCommandArray[OpenTraffic] := '#OpenTraffic!';

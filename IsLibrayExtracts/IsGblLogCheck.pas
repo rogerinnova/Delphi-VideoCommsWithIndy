@@ -98,6 +98,8 @@ begin
       // 'GblRptCheckAutoChannels and  GblReportConnectionAttempts Not Supported');
       'GblRptIsCommsCheckAutoChannels and  GblRptIsCommsConnectionAttempts Not Supported');
 {$ENDIF}
+// While Testing
+ ISIndyUtilsException('OpenAppLogging', '#Application Logging Done');
 end;
 
 Function ReportLoggingStatus: string;

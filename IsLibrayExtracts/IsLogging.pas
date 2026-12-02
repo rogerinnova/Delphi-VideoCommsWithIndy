@@ -185,7 +185,7 @@ var
   SrchRec: TSearchRec;
   Rslt, FileDateVal, FileDateNow: Integer;
   FilePath: AnsiString;
-  // s: AnsiString;
+  s: AnsiString;
 begin
   FilePath := ExtractFilePath(AMask);
   FileDateVal := DateTimeToFileDate(APurgeDate);
@@ -214,7 +214,7 @@ begin
         // if (FilePath + SrchRec.Name)<>FFileName then
         If Not DeleteFile(FilePath + SrchRec.Name) then
         Begin
-          // s := FilePath;
+          s := SrchRec.Name;
         end;
       Rslt := FindNext(SrchRec);
     end;

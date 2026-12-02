@@ -3,8 +3,8 @@ program AlexDummyImagesForAppSrvrWin7VmD11;
 uses
   System.StartUpCopy,
   FMX.Forms,
-  FmDummyCammeraImages in '..\FmDummyCammeraImages.pas' {FmDummyCamerraForTestingSrvr},
-  CommsDemoCommonValues in '..\CommsDemoCommonValues.pas';
+  CommsDemoCommonValues in '..\CommsDemoCommonValues.pas',
+  FmDummyCammeraImages in '..\FmDummyCammeraImages.pas' {FmDummyCamerraForTestingSrvr};
 
 {$R *.res}
 

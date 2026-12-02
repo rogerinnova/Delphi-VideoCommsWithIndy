@@ -14,14 +14,12 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
   Top = 240
   DesignerMasterStyle = 0
   object ImgSent: TImageControl
-    Anchors = [akLeft, akBottom]
+    Align = Client
     EnableOpenDialog = False
-    Position.X = 8.000000000000000000
-    Position.Y = 352.000000000000000000
-    Size.Width = 257.000000000000000000
-    Size.Height = 318.000000000000000000
+    Size.Width = 700.000000000000000000
+    Size.Height = 678.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 4
+    TabOrder = 3
   end
   object BtnAllLogsToServer: TButton
     Position.X = 216.000000000000000000
@@ -29,14 +27,14 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 153.000000000000000000
     Size.Height = 22.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 27
+    TabOrder = 26
     Text = 'BtnAllLogsToServer'
     OnClick = BtnAllLogsToServerClick
   end
   object BtnStopVideo: TButton
     Position.X = 256.000000000000000000
     Position.Y = 96.000000000000000000
-    TabOrder = 24
+    TabOrder = 23
     Text = 'BtnStopVideo'
     OnClick = BtnStopVideoClick
   end
@@ -46,18 +44,9 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 80.000000000000000000
     Size.Height = 29.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 22
+    TabOrder = 21
     Text = 'BtnEcho'
     OnClick = BtnEchoClick
-  end
-  object ImgLocalCamera: TImageControl
-    EnableOpenDialog = False
-    Position.X = 8.000000000000000000
-    Position.Y = 8.000000000000000000
-    Size.Width = 137.000000000000000000
-    Size.Height = 153.000000000000000000
-    Size.PlatformDefault = False
-    TabOrder = 2
   end
   object LblImagesSent: TLabel
     Anchors = [akLeft, akTop, akRight]
@@ -68,7 +57,6 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Height = 16.000000000000000000
     Size.PlatformDefault = False
     Text = 'LblImagesSent'
-    TabOrder = 5
   end
   object Timer1: TTimer
     OnTimer = Timer1Timer
@@ -82,7 +70,7 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 80.000000000000000000
     Size.Height = 32.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 10
+    TabOrder = 9
     Text = 'BtnReset'
     TextSettings.Font.Family = 'Roboto'
     TextSettings.Font.Size = 16.000000000000000000
@@ -112,7 +100,6 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Height = 25.000000000000000000
     Size.PlatformDefault = False
     Text = 'LblCamera'
-    TabOrder = 12
   end
   object CmbxServerSel: TComboBox
     Anchors = [akLeft, akTop, akRight]
@@ -121,14 +108,14 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 685.000000000000000000
     Size.Height = 30.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 13
+    TabOrder = 12
     OnChange = CmbxServerSelChange
   end
   object EdtServerUrl: TEdit
     Touch.InteractiveGestures = [LongTap, DoubleTap]
     Anchors = [akLeft, akTop, akRight]
-    TabOrder = 15
-    Text = 'Server URL:port      '
+    TabOrder = 14
+    Text = '192.168.20.7:1559'
     TextSettings.Font.Family = 'Roboto'
     TextSettings.Font.Size = 14.000000000000000000
     TextSettings.Font.StyleExt = {00020000000000000004000000}
@@ -148,7 +135,7 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 684.000000000000000000
     Size.Height = 38.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 17
+    TabOrder = 16
     Text = 'BtnLinkStatus'
     TextSettings.Font.Family = 'Roboto'
     TextSettings.Font.Size = 16.000000000000000000
@@ -161,7 +148,7 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 80.000000000000000000
     Size.Height = 32.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 19
+    TabOrder = 18
     Text = 'BtnLoadLog'
     OnClick = BtnLoadLogClick
   end
@@ -172,7 +159,7 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 509.000000000000000000
     Size.Height = 480.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 20
+    TabOrder = 19
     Visible = False
     Viewport.Width = 505.000000000000000000
     Viewport.Height = 476.000000000000000000
@@ -193,8 +180,47 @@ object FmDummyCamerraForTestingSrvr: TFmDummyCamerraForTestingSrvr
     Size.Width = 145.000000000000000000
     Size.Height = 22.000000000000000000
     Size.PlatformDefault = False
-    TabOrder = 30
+    TabOrder = 29
     Text = 'BtnPurgeConsoleFiles'
     OnClick = BtnPurgeConsoleFilesClick
+  end
+  object PnlBusy: TPanel
+    Hint = 'Busy'
+    Position.X = 96.000000000000000000
+    Position.Y = 184.000000000000000000
+    Size.Width = 569.000000000000000000
+    Size.Height = 41.000000000000000000
+    Size.PlatformDefault = False
+    StyleLookup = 'pushpanel'
+    Visible = False
+    TabOrder = 31
+    ParentShowHint = False
+    ShowHint = True
+    object ImageControl1: TImageControl
+      Align = Contents
+      Bitmap.PNG = {
+        89504E470D0A1A0A0000000D4948445200000020000000200806000000737A7A
+        F4000000017352474200AECE1CE90000000467414D410000B18F0BFC61050000
+        014B494441545847ED946B6EC4201083692FD6DCACEDCDD2936DC70823431802
+        79FCDA7C12CA6C00DB0CD186B7E7233D4FF313C22B95A887753F6DE48D4751F3
+        5910009C0EA1CC046280C39C393D4080C3DFC15973ECAF3B70E955F430A3E875
+        E40AB0310E3B014E11C70C34076C7F7E61F4AEE4B5AE6B2A4B9665298258EDEA
+        30C0AF8DA203788BC9D6C094670E3037D20968C198E40EC041E1A2EFF4047F8D
+        005F76F2195417F52680A6ABD1304A6F8F52EF6780E85D77008C0A7BD0D0D3C1
+        77C200B11356C41CF586D9AF7C6F3DE6D328030086209C180941613D39DF29E9
+        7794CEC61EB6B808E401516F214C348406E8FE1179E62A26A09DCD8139678F1F
+        A036A7009E2A6635C461B24733C4D05F314D3988D523C6CA264453C016E5D3D7
+        A6E48079938DC89EF955C6A4B80235271AE06A735008B602903BCC4116F5CCEF
+        3226DD0EDC6DFEF0F0104208FFA6816C95450942A60000000049454E44AE4260
+        82}
+      Size.Width = 569.000000000000000000
+      Size.Height = 41.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 0
+      object BitmapAnimation1: TBitmapAnimation
+        Duration = 0.200000002980232200
+        PropertyName = 'Bitmap'
+      end
+    end
   end
 end

@@ -1,7 +1,8 @@
 unit FmDummyCammeraImages;
 // An FMXApplication which will connect to FmVCLApplicationSrver and send
-// if on a Mobile real cammera images (Requires configuration and access to server)
-// if on Windows Dummy camamera immages uses localhost
+// if on a Mobile real camera images (Requires configuration and access to server)
+// if on Windows Dummy camera images uses localhost
+// Initial Form is in directory Had Synchronized returns
 
 interface
 
@@ -15,12 +16,11 @@ uses
   IsMediaCommsObjs, CommsDemoCommonValues, FMX.Controls.Presentation,
   FMX.StdCtrls, FMX.Media, ISRemoteConnectionIndyTCPObjs,
   IsMobileCaptureDevices, FMX.ListBox, FMX.Edit, FMX.Memo.Types, FMX.ScrollBox,
-  FMX.Memo;
+  FMX.Memo, FMX.Ani;
 
 type
   TFmDummyCamerraForTestingSrvr = class(TForm)
     BtnRestartLink: TButton;
-    ImgLocalCamera: TImageControl;
     Timer1: TTimer;
     ImgSent: TImageControl;
     LblImagesSent: TLabel;
@@ -36,6 +36,9 @@ type
     BtnStopVideo: TButton;
     BtnAllLogsToServer: TButton;
     BtnPurgeConsoleFiles: TButton;
+    PnlBusy: TPanel;
+    ImageControl1: TImageControl;
+    BitmapAnimation1: TBitmapAnimation;
     procedure BtnRestartLinkClick(Sender: TObject);
     procedure Timer1Timer(Sender: TObject);
     procedure FormCreate(Sender: TObject);
@@ -67,6 +70,9 @@ type
     Procedure ShowLogFile; // Puts Logfile in Memo
     Procedure AllLogsToServer;
     Function MediaDevices: TIsMediaCapture;
+    Function SetBusy: boolean;
+    Procedure ResetBusy;
+    // Procedure IdleUpdate(Sender: TObject; var Done: boolean);
     Procedure LoadIniDetails;
     Procedure SaveIniDetails;
     Procedure DelayedSetup; // Delay some create concepts to allow for Android
@@ -79,6 +85,7 @@ type
     Procedure ClientConnectedReturn(Sender: TObject);
 
     Procedure SentBitMapEvent(ABitMap: TBitMap; ASentImages: integer);
+    // always sync on OnSendBitmap
     Procedure OnCameraData(ADevice: TCaptureDevice; ATime: TTimeSpan);
   public
     { Public declarations }
@@ -96,7 +103,7 @@ uses IsObjectTimeSpanRecording, IsIndyUtils, IsLogging, IsGblLogCheck;
 
 procedure TFmDummyCamerraForTestingSrvr.AllLogsToServer;
 Var
-  IndexFileName, NewName, OldName, SrvFileName: String;
+  IndexFileName, NewName, OldName, LogPath, SrvFileName: String;
 {$IFDEF Debug}
   DebugTxt: AnsiString;
   Txt: Pointer;
@@ -114,52 +121,65 @@ begin
   If FCurSrvConnectionString = '' then
     Exit;
 
-  If TISIndyTCPBase.ExpandSrvRefCode(FCurSrvConnectionString, Srv, Port) then
-  Begin
-    ControlChn := TISIndyTCPClient.StartAccess(Srv, Port, nil);
-  End
-  Else
-    ControlChn := nil;
-
-  CanDelete := false;
-  if ControlChn <> nil then
-    Try
-      if ControlChn.Active then
+  ControlChn := nil;
+  if SetBusy then
+    try
+      If TISIndyTCPBase.ExpandSrvRefCode(FCurSrvConnectionString, Srv, Port)
+      then
       Begin
-        OldName := ExceptionLogName;
-        CanDelete := true;
-        Sent := 0;
-        IndexFileName := 'FrmMobilPort' + IntToStr(ControlChn.LocalPort);
-
-        if CanDelete then
+        ControlChn := TISIndyTCPClient.StartAccess(Srv, Port, nil);
+      End
+      Else
+        ControlChn := nil;
+      CanDelete := false;
+      if ControlChn <> nil then
+        if ControlChn.Active then
         Begin
-          if FindFirst(ChangeFileExt(OldName, '*.Log'), faNormal, FileRec) = 0
-          then
-            while CanDelete do
-            Begin
-              inc(Sent);
-              if Sent > 6 then
-                Exit;
-              NewName := FileRec.Name;
-              TxFile := TFileStream.Create(NewName,
-                fmopenread + fmShareDenyNone);
-              Try
-                SrvFileName := 'Temp\' + IndexFileName + '-' +
-                  FormatDateTime('dd_mmmm-hh_nn_ss.zzz', now) + '.log';
-                CanDelete := ControlChn.PutLargeStreamToServer(TxFile,
-                  SrvFileName);
-                if CanDelete then
-                  DeleteFile(NewName);
-                CanDelete := FindNext(FileRec) = 0;
-              Finally
-                TxFile.Free;
+          OldName := ExceptionLogName;
+          LogPath:=ExtractFilePath(OldName);
+          CanDelete := true;
+          Sent := 0;
+          IndexFileName := 'FrmMobilPort' + IntToStr(ControlChn.LocalPort);
+
+          if CanDelete then
+          Begin
+            if FindFirst(ChangeFileExt(OldName, '*.Log'), faNormal, FileRec) = 0
+            then
+              while CanDelete do
+              Begin
+                if Sent > 6 then
+                  Exit;
+                NewName := LogPath+FileRec.Name;
+                Try
+                 TxFile := TFileStream.Create(NewName,
+                  fmopenread + fmShareDenyNone);
+                Except
+                 On E:Exception do
+                  ISIndyUtilsException(self,E,'Unable to Open File '+NewName);
+                End;
+                  if TxFile<>nil then
+                Try
+                  inc(Sent);
+                  SrvFileName := 'Temp\' + IndexFileName + '-' +
+                    FormatDateTime('dd_mmmm-hh_nn_ss.zzz', now) + '.log';
+                  CanDelete := ControlChn.PutLargeStreamToServer(TxFile,
+                    SrvFileName);
+                  if CanDelete then
+                    DeleteFile(NewName);
+                Finally
+                  TxFile.Free;
+                End;
+                  CanDelete := FindNext(FileRec) = 0;
               End;
-            End;
-          FindClose(FileRec);
+            FindClose(FileRec);
+          End;
         End;
-      End;
     Finally
-      ControlChn.Free;
+      try
+        ControlChn.Free;
+      except
+      end;
+      ResetBusy;
     End;
 end;
 
@@ -182,30 +202,32 @@ begin
   if FConnectionToServer = nil then
     Exit;
   TstClient := nil;
-  try
-    gblMeterSleep := 0;
-    TstClient := TISIndyTCPClient.StartAccess(FConnectionToServer.Address,
-      FConnectionToServer.Port);
-    S := 'Echo Test';
+  if SetBusy then
+    try
+      gblMeterSleep := 0;
+      TstClient := TISIndyTCPClient.StartAccess(FConnectionToServer.Address,
+        FConnectionToServer.Port);
+      S := 'Echo Test';
 {$IFNDEF  SuppressIPMetering}
-    AddSetMeteredTimeRecAsString(S, 'Echo');
+      AddSetMeteredTimeRecAsString(S, 'Echo');
 {$ENDIF}
-    S := TstClient.EchoFromServer(S);
+      S := TstClient.EchoFromServer(S);
 {$IFNDEF  SuppressIPMetering}
-    if SplitMeteredData(S, Msr) then
-    begin
-      MMoLogData.Lines.Clear;
-      MMoLogData.Lines.Add('Echo Response');
-      MMoLogData.Lines.Add(S);
-      MMoLogData.Lines.Add(#13#10'Metering for ' + TstClient.TextID);
-      if not StringsFrmMeteredData(MMoLogData.Lines, Msr) then
-        ISIndyUtilsException(self, 'Time Metered Fail Echo');
-      MMoLogData.Visible := true;
+      if SplitMeteredData(S, Msr) then
+      begin
+        MMoLogData.Lines.Clear;
+        MMoLogData.Lines.Add('Echo Response');
+        MMoLogData.Lines.Add(S);
+        MMoLogData.Lines.Add(#13#10'Metering for ' + TstClient.TextID);
+        if not StringsFrmMeteredData(MMoLogData.Lines, Msr) then
+          ISIndyUtilsException(self, 'Time Metered Fail Echo');
+        MMoLogData.Visible := true;
+      end;
+{$ENDIF}
+    finally
+      ResetBusy;
+      TstClient.Free;
     end;
-{$ENDIF}
-  finally
-    TstClient.Free;
-  end;
 end;
 
 procedure TFmDummyCamerraForTestingSrvr.BtnLinkStatusClick(Sender: TObject);
@@ -219,8 +241,8 @@ begin
   ShowLogFile;
 end;
 
-procedure TFmDummyCamerraForTestingSrvr.BtnPurgeConsoleFilesClick(
-  Sender: TObject);
+procedure TFmDummyCamerraForTestingSrvr.BtnPurgeConsoleFilesClick
+  (Sender: TObject);
 begin
   PurgeConsoleFiles;
 end;
@@ -337,27 +359,35 @@ begin
   Result := FConnectionToServer;
   Try
     if FConnectionToServer = nil then
-      Try
-        if Srv = '' then
-        begin
-          Srv := 'localhost';
-          Port := CListeningPort;
-        end;
-        FConnectionToServer := TVideoComsChannel.StartAccess(Srv, Port);
-        FConnectionToServer.PermHold := true;
-        FConnectionToServer.OnDestroy := CommsDestroy;
-        // Would also be set by adding to manager
-        Result := FConnectionToServer;
-        if FConnectionToServer <> nil then
-          SaveIniDetails;
-      Except
-        On E: exception do
-        Begin
-          ISIndyUtilsException(self, E, 'Failed to connect to ' + Srv +
-            ' on port ' + IntToStr(Port));
-          FreeAndNil(FConnectionToServer);
+      if SetBusy then
+        Try
+          Try
+            if Srv = '' then
+            begin
+              Srv := 'localhost';
+              Port := CListeningPort;
+            end;
+            FConnectionToServer := TVideoComsChannel.StartAccess(Srv, Port);
+            if FConnectionToServer <> nil then
+            begin
+              FConnectionToServer.PermHold := true;
+              // Would also be set by adding a TIsMediaCapture in Setmanager
+
+              FConnectionToServer.OnDestroy := CommsDestroy;
+              SaveIniDetails;
+            End;
+            Result := FConnectionToServer;
+          Except
+            On E: exception do
+            Begin
+              ISIndyUtilsException(self, E, 'Failed to connect to ' + Srv +
+                ' on port ' + IntToStr(Port));
+              FreeAndNil(FConnectionToServer);
+            End;
+          end;
+        Finally
+          ResetBusy;
         End;
-      end;
     Result := FConnectionToServer;
     if FConnectionToServer = nil then
       Exit;
@@ -370,6 +400,8 @@ begin
       If EdtServerUrl.Visible then
         UpdateConnections;
       EdtServerUrl.Visible := false;
+      LblCamera.Text := CDummyCameraLink +
+        IntToStr(FConnectionToServer.LocalPort);
     End
     else
     begin
@@ -409,7 +441,7 @@ begin
     UpdateConnections;
     GLogISIndyUtilsException := true;
     if ExceptLog = nil then
-      OpenAppLogging(true,true, '', GblLogAllChlOpenClose, GlobalTCPLogAllData,
+      OpenAppLogging(true, true, '', GblLogAllChlOpenClose, GlobalTCPLogAllData,
         GblLogPollActions, GblRptRegConnectiononSrvr,
         GblRptSrvrRelayConnectionAttempts);
     ISIndyUtilsException(self, 'DelayedSetup');
@@ -439,7 +471,9 @@ begin
     End;
   Except
   End;
-  FLogTimer:= TIsFifteenMinuteLogger.Create;
+  FLogTimer := TIsFifteenMinuteLogger.Create;
+
+  // Application.OnIdle := IdleUpdate;
 end;
 
 procedure TFmDummyCamerraForTestingSrvr.FormDestroy(Sender: TObject);
@@ -451,6 +485,19 @@ begin
   GblIndyComsObjectFinalize;
   TSingletonObjTimeSpanRecording.ReleaseSingletonTimeStats;
 end;
+
+// procedure TFmDummyCamerraForTestingSrvr.IdleUpdate(Sender: TObject;
+// var Done: boolean);
+// Var
+// Pic: TBitMap;
+// begin
+// Done:=true;
+// Pic := nil;
+// if FMediaDevices <> nil then
+// Pic := FMediaDevices.GetOldCommsBitMap(1);
+// if Pic <> nil then
+// ImgSent.Bitmap.Assign(Pic);
+// end;
 
 procedure TFmDummyCamerraForTestingSrvr.LoadIniDetails;
 Var
@@ -485,44 +532,64 @@ begin
   if fKnownServers.count < 1 then
   begin
     fKnownServers.Add('localhost:1559');
-    fKnownServers.Add('scripts.innovasolutions.com.au:1559'); // PORT=1559
+    fKnownServers.Add('solong:1559');
+    fKnownServers.Add('scripts.j-lynette.art:1777');
     fKnownServers.Add('192.168.1.92:1559');
     fKnownServers.Add('192.168.1.95:1559');
     fKnownServers.Add('192.168.1.96:1559');
     fKnownServers.Add('192.168.1.94:1559');
+    fKnownServers.Add('192.168.20.7:1559');
+    SaveIniDetails;
+  end;
+  if fKnownServers.IndexOf('scripts.j-lynette.art:1777') < 0 then
+  begin
+    fKnownServers.Insert(0, 'scripts.j-lynette.art:1777');
     SaveIniDetails;
   end;
 end;
 
 function TFmDummyCamerraForTestingSrvr.MediaDevices: TIsMediaCapture;
 begin
-  if FMediaDevices = nil then
-  Begin
-    FMediaDevices := TIsMediaCapture.Create(1000, 1000, true { false } ,
-      true { false } , true);
-    // 1000x1000 bitmap.nosync,nolocalbitmapsync,makedummy);
-    FMediaDevices.SetBitmap(ImgLocalCamera.Bitmap,
-      FMediaDevices.DefaultCameraSelect);
-    FMediaDevices.OnSendBitMap := SentBitMapEvent;
-    FMediaDevices.SetVideoReturn(OnCameraData,
-      FMediaDevices.DefaultCameraSelect);
-    FVideoDisable := Not false;
-    BtnStopVideoClick(nil);
-    // FMediaDevices.ActivateDeactivateVideo(-1, FVideoDisable);
-    FVideoDisable := false;
-  End;
-  // FMediaDevices.AddVideoCommsChannel(FConnectionToExtServer);
-  FMediaDevices.AddVideoCommsChannel(FConnectionToServer);
+  if SetBusy then
+    try
+      if FMediaDevices = nil then
+      Begin
+        FMediaDevices := TIsMediaCapture.Create(1000, 1000,
+          false { OnCameraData not Synced } ,
+          false { false { No SyncBitMaps ImgLocalCamera is removed } );
+        // 1000x1000 bitmap.nosync,nolocalbitmapsync,makedummy);
+        // FMediaDevices.SetBitmap(ImgLocalCamera.Bitmap,
+        // FMediaDevices.DefaultCameraSelect);
+        FMediaDevices.OnSendBitMap := SentBitMapEvent;
+        // always sync on OnSendBitmap
+        FMediaDevices.SetVideoReturn(OnCameraData,
+          FMediaDevices.DefaultCameraSelect);
+        FMediaDevices.VideoMaxQueue := 1;
+        FVideoDisable := Not false;
+        BtnStopVideoClick(nil);
+        // FMediaDevices.ActivateDeactivateVideo(-1, FVideoDisable);
+        FVideoDisable := false;
+      End;
+      // FMediaDevices.AddVideoCommsChannel(FConnectionToExtServer);
+      FMediaDevices.AddVideoCommsChannel(FConnectionToServer);
+    finally
+      ResetBusy;
+    end;
   Result := FMediaDevices;
 end;
 
 procedure TFmDummyCamerraForTestingSrvr.OnCameraData(ADevice: TCaptureDevice;
   ATime: TTimeSpan);
 begin
-  inc(FCameraImages);
-  // Returns are synced at create
-  LblCamera.Text := 'Camera Images = ' + IntToStr(FCameraImages) + ' as at ' +
-    FormatDateTime('nn:ss.zzz', now);
+  inc(FCameraImages); // no need to sync
+  // Drop - Returns are synced at create
+  // LblCamera.Text := 'Camera Images = ' + IntToStr(FCameraImages) + ' as at ' +
+  // FormatDateTime('nn:ss.zzz', now);
+end;
+
+procedure TFmDummyCamerraForTestingSrvr.ResetBusy;
+begin
+  PnlBusy.Visible := false;
 end;
 
 procedure TFmDummyCamerraForTestingSrvr.SaveIniDetails;
@@ -559,11 +626,17 @@ end;
 
 procedure TFmDummyCamerraForTestingSrvr.SentBitMapEvent(ABitMap: TBitMap;
   ASentImages: integer);
+// always sync on OnSendBitmap
 begin
+  if IsNotMainThread then
+    ISIndyUtilsException(self, 'SentBitMapEvent is not Synced');
+
   if ASentImages > 0 then
     inc(FImagesActuallySent);
-  LblImagesSent.Text := IntToStr(FImagesActuallySent) + ' Images Sent to ' +
-    IntToStr(ASentImages) + ' Channels at ' + FormatDateTime('nn:ss.zzz', now);
+  LblImagesSent.Text := IntToStr(FCameraImages) + ' Camera Images of which ' +
+    IntToStr(FImagesActuallySent) + ' Images have been sent to ' +
+    IntToStr(ASentImages) + ' Channels as at ' +
+    FormatDateTime('nn:ss.zzz', now);
   if ABitMap <> nil then
   Begin
     ImgSent.Visible := true;
@@ -573,6 +646,14 @@ begin
     ImgSent.Bitmap.Assign(nil);
 end;
 
+function TFmDummyCamerraForTestingSrvr.SetBusy: boolean;
+begin
+  Result := false;
+  PnlBusy.Visible := true;
+  Application.ProcessMessages;
+  Result := true;
+end;
+
 procedure TFmDummyCamerraForTestingSrvr.SetLinkStatusOnOneAction(AFrom,
   ATo: TVideoComsChannel; ALink: AnsiString);
 Var
@@ -580,45 +661,50 @@ Var
   RsltObj: TVideoComsChannel;
   S: AnsiString;
 begin
-  BtnLinkStatus.Text := 'No Connection';
-  RsltObj := ATo;
-  if AFrom = nil then
-    APort := 0
-  else
-  Begin
-    RsltObj := AFrom;
-    APort := AFrom.LocalPort;
-  End;
-  if ATo = nil then
-    BPort := 0
-  else
-    BPort := ATo.LocalPort;
-  if RsltObj = nil then
-    Exit; //
-
-  Case RsltObj.GetLinkStatus(APort, BPort, ALink, S) of
-    CoupleError:
+  if SetBusy then
+    Try
+      BtnLinkStatus.Text := 'No Connection';
+      RsltObj := ATo;
+      if AFrom = nil then
+        APort := 0
+      else
       Begin
-        BtnLinkStatus.Text := 'CoupleError';
-        dec(FStep);
+        RsltObj := AFrom;
+        APort := AFrom.LocalPort;
       End;
-    NullCouple:
-      BtnLinkStatus.Text := 'NullCouple';
-    ThisPortExists:
-      BtnLinkStatus.Text := 'ThisPortExists';
-    ThatPortExists:
-      BtnLinkStatus.Text := 'ThatPortExists';
-    ThatPortCoupled:
-      BtnLinkStatus.Text := 'ThatPortCoupled';
-    ThisPortCoupled:
-      BtnLinkStatus.Text := 'ThisPortCoupled';
-    BothCoupled:
-      BtnLinkStatus.Text := 'BothCoupled';
-    CoupledTogether:
-      BtnLinkStatus.Text := 'CoupledTogether';
-    CoupleLinkOK:
-      BtnLinkStatus.Text := 'CoupleLinkOK';
-  End;
+      if ATo = nil then
+        BPort := 0
+      else
+        BPort := ATo.LocalPort;
+      if RsltObj = nil then
+        Exit; //
+
+      Case RsltObj.GetLinkStatus(APort, BPort, ALink, S) of
+        CoupleError:
+          Begin
+            BtnLinkStatus.Text := 'CoupleError';
+            dec(FStep);
+          End;
+        NullCouple:
+          BtnLinkStatus.Text := 'NullCouple';
+        ThisPortExists:
+          BtnLinkStatus.Text := 'ThisPortExists';
+        ThatPortExists:
+          BtnLinkStatus.Text := 'ThatPortExists';
+        ThatPortCoupled:
+          BtnLinkStatus.Text := 'ThatPortCoupled';
+        ThisPortCoupled:
+          BtnLinkStatus.Text := 'ThisPortCoupled';
+        BothCoupled:
+          BtnLinkStatus.Text := 'BothCoupled';
+        CoupledTogether:
+          BtnLinkStatus.Text := 'CoupledTogether';
+        CoupleLinkOK:
+          BtnLinkStatus.Text := 'CoupleLinkOK';
+      End;
+    Finally
+      ResetBusy;
+    End;
 end;
 
 procedure TFmDummyCamerraForTestingSrvr.ShowLogFile;
@@ -746,9 +832,10 @@ begin
     if FConnectionToServer <> nil then
       if not FConnectionToServer.Active then
       Begin
-        if GblLogAllChlOpenClose then
+// While Testing
+//        if GblLogAllChlOpenClose then
           ISIndyUtilsException(self,
-            '#TFmDummyCamerraForTestingSrvr.Timer1Timer Free Channel::' +
+            '#TFmDummyCamerraForTestingSrvr.Timer1Timer Free Inactive Channel::' +
             FConnectionToServer.TextID);
         FreeAndNilDuplexChannel(FConnectionToServer);
       end;

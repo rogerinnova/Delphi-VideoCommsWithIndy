@@ -100,6 +100,7 @@ Type
     FOwner: TIsMediaCapture;
     FLCopyVideoComsChls: TList<TVideoComsChannel>;
     FDataToSend: AnsiString;
+    FQueLen:integer;
     procedure ErrorMessage(AMsg: String);
   Protected
     procedure Execute; override;
@@ -107,6 +108,7 @@ Type
     Constructor Create(AOwner: TIsMediaCapture);
     Destructor Destroy; override;
     function AddBitMapString(ABitmapString: AnsiString): Boolean;
+    Property AcceptableQueueLenth:Integer read FQueLen write FQueLen;
   end;
 
   TSentBitMapEvent = Procedure(ABitmap: TBitmap; ASentImages: integer)
@@ -114,6 +116,7 @@ Type
 
   TIsMediaCapture = class(TObject)
   private
+    FVideoMaxQueue:Integer;
     FMediaStopWatch: TStopWatch;
     FInDestroy: Boolean;
     FCaptureLockObj: TCriticalSection;
@@ -139,6 +142,8 @@ Type
     FRetAudioFuncts: Array of TIsCaptureProc;
     FBitMaps: Array of TBitmap;
     // Direct Camera to bitmap (owned by Image Component)
+    FOwnsBitMaps: Array of Boolean;
+    // Those with no Image component so I own
     FSentMaps: Array of TBitmap; // past comms bitmaps Owned by this object
     FNxtPos, FLostCount: integer;
     FComsBitmapWidth, FComsBitmapHeight: integer;
@@ -156,9 +161,10 @@ Type
     // procedure SampleAudioBufferReady(Sender: TObject; const ATime: TMediaTime);
     // Not Reqired for Audio??
     // maybe change files
+    procedure OwnsBitMapAt(AIndex: integer);
     procedure ErrorMessage(AMsg: String);
     procedure AlwaysSyncOnSendBitMap;
-    Procedure GetDevices(AForceTestDummies: Boolean);
+    Procedure GetDevices;
     Procedure CaptureSync;
     Procedure BitMapSync;
     Procedure DropAllChannels;
@@ -176,7 +182,7 @@ Type
     // For Video Demo Code
   public
     Constructor Create(AComsBmpW, AComsBmpH: integer;
-      ASyncReturns, ASyncBitMaps, AForceTestDummies: Boolean);
+      ASyncReturns, ASyncBitMaps: Boolean);
     Destructor Destroy; override;
     Function VideoCommsReport: String;
     Function SzPastComsBitMapBuffer: integer;
@@ -184,7 +190,9 @@ Type
     Procedure AddVideoCommsChannel(AObj: TVideoComsChannel);
     Procedure DropVideoCommsChannel(AObj: TVideoComsChannel);
     Procedure SetBitmap(ABitmap: TBitmap; AChoose: integer);
+    // Assigned Bitmap will be updated - Must set SyncBitmap if bitmap is a component
     Procedure SetVideoReturn(AReturn: TIsCaptureProc; AChoose: integer);
+    // Return at end on SampleVideoBufferReady on captured Device Sync Return or Not
     Procedure SetAudioReturn(AReturn: TIsCaptureProc; AChoose: integer);
     procedure TestVideoCommsChannels(AData: TBitmap);
     Procedure ActivateDeactivateVideo(AChoose: integer = -1;
@@ -196,7 +204,7 @@ Type
     Procedure ForceTestAudioDevice;
     Property OnError: TErrorProc read fOnError write fOnError;
     Property OnSendBitMap: TSentBitMapEvent read FOnSendBitMap
-      write SetOnSendBitMap;
+      write SetOnSendBitMap; // always sync on OnSendBitmap
     Property FrontCameraSelect: integer Read FFrontCameraCapture;
     Property RearCameraSelect: integer Read FFrontCameraCapture;
     Property DefaultCameraSelect: integer Read FDefaultCamera;
@@ -209,10 +217,11 @@ Type
     Property LastLockObjectDwell: TTimeSpan read FLockObjectDwell;
     Property LastVideoTxDwell: TTimeSpan read FVideoTxDwell;
     Property LastVideoComms: TDateTime read FLastVideoComms;
+    Property VideoMaxQueue:Integer read FVideoMaxQueue write FVideoMaxQueue;
   end;
 
 Function MediaCaptureDevices(AComsBmpW, AComsBmpH: integer;
-  ASyncReturns, ASyncBitMaps, AForceTestDummies: Boolean): TIsMediaCapture;
+  ASyncReturns, ASyncBitMaps: Boolean): TIsMediaCapture;
 
 Function CurrentMediaCapture: TIsMediaCapture;
 
@@ -254,13 +263,13 @@ Begin
 End;
 
 Function MediaCaptureDevices(AComsBmpW, AComsBmpH: integer;
-  ASyncReturns, ASyncBitMaps, AForceTestDummies: Boolean): TIsMediaCapture;
+  ASyncReturns, ASyncBitMaps: Boolean): TIsMediaCapture;
 Begin
   Result := nil;
   try
     if LocalMediaCaptureDevices = nil then
       LocalMediaCaptureDevices := TIsMediaCapture.Create(AComsBmpW, AComsBmpH,
-        ASyncReturns, ASyncBitMaps, AForceTestDummies);
+        ASyncReturns, ASyncBitMaps);
     Result := LocalMediaCaptureDevices;
   Except
     On E: Exception do
@@ -293,13 +302,13 @@ begin
     if FImgTxThrdLock.TryEnter then
       Try
 {$IFDEF Nextgen}
-        // if FDataToSend <> nil then
         DataLen := FDataToSend.Length;
 {$ELSE}
         DataLen := Length(FDataToSend);
 {$ENDIF}
         if DataLen > 0 then
-          Exit;
+          Exit;  //Data Is being sent
+
         if Terminated then
           Exit;
 
@@ -417,7 +426,7 @@ begin
               if FLCopyVideoComsChls[I] <> nil then
                 if FLCopyVideoComsChls[I].OutGoingGraphicsRequested then
                 Begin
-                  FLCopyVideoComsChls[I].FullDuplexDispatchNoWait(LocalCopy, 3);
+                  FLCopyVideoComsChls[I].FullDuplexDispatchNoWait(LocalCopy, FQueLen);
                   inc(TotalImagesSent);
                   inc(ImagesSent);
                   FLCopyVideoComsChls[I].CheckChannelGraphicStillOpen;
@@ -461,6 +470,7 @@ begin
       ISIndyUtilsException(Self, E, '# Execute');
   End;
 End;
+
 
 { TIsMediaCapture }
 
@@ -703,7 +713,7 @@ begin
 end;
 
 constructor TIsMediaCapture.Create(AComsBmpW, AComsBmpH: integer;
-  ASyncReturns, ASyncBitMaps, AForceTestDummies: Boolean);
+  ASyncReturns, ASyncBitMaps: Boolean);
 begin
   if LocalMediaCaptureDevices <> nil then
     raise Exception.Create('Only one copy of TIsMediaCapture');
@@ -721,7 +731,7 @@ begin
   PermissionsGranted([Camera, DataAcc], False, true, nil);
 {$ENDIF}
 {$ENDIF}
-  GetDevices(AForceTestDummies);
+  GetDevices;
   LocalMediaCaptureDevices := Self;
 end;
 
@@ -777,6 +787,15 @@ begin
     End;
     if LocalMediaCaptureDevices = Self then
       LocalMediaCaptureDevices := nil;
+
+    I := Length(FOwnsBitMaps);
+    While I > 0 Do
+    Begin
+      Dec(I);
+      if FOwnsBitMaps[I] then
+        FreeAndNil(FBitMaps[I]);
+    End;
+
     inherited;
   Except
     on E: Exception do
@@ -873,7 +892,7 @@ begin
   End;
 end;
 
-procedure TIsMediaCapture.GetDevices(AForceTestDummies: Boolean);
+procedure TIsMediaCapture.GetDevices;
 var
   I, NxtAudioArray, NxtVideoArray: integer;
   D: TCaptureDevice;
@@ -897,11 +916,10 @@ begin
         Dpxy := TIsCaptureDevicePxy(D);
 {$IFDEF SupressWinCamera}
 {$IFDEF MSWindows}
-        if AForceTestDummies then
-          if (D is TVideoCaptureDevice) then
-            D := nil;
+        if (D is TVideoCaptureDevice) then
+          D := nil;
         { I have not yet had success with the Camera on Windows 11
-          This will enable the test dummy to repplace it }
+          This will enable the test dummy to replace it }
 {$ENDIF}
 {$ENDIF}
         if (D is TVideoCaptureDevice) then
@@ -941,13 +959,10 @@ begin
         end;
       end;
     end;
-    if AForceTestDummies then
-    Begin
-      if Length(FVideoDevices) < 1 then
-        ForceTestVideoDevice;
-      if Length(FAudioDevices) < 1 then
-        ForceTestAudioDevice;
-    End;
+    if Length(FVideoDevices) < 1 then
+      ForceTestVideoDevice;
+    if Length(FAudioDevices) < 1 then
+      ForceTestAudioDevice;
     SetLength(FRetVideoFuncts, Length(FVideoDevices));
     SetLength(FBitMaps, Length(FVideoDevices));
     SetLength(FRetAudioFuncts, Length(FAudioDevices));
@@ -992,6 +1007,28 @@ begin
     Result := IndexInArray(TArrayOfObjects(FAudioDevices), AObj);
 end;
 
+procedure TIsMediaCapture.OwnsBitMapAt(AIndex: integer);
+Var
+  LenOw, LenImgs: integer;
+begin
+  if AIndex < 0 then
+    Exit;
+  LenImgs := Length(FBitMaps);
+  if AIndex >= LenImgs then
+    Exit;
+
+  LenOw := Length(FOwnsBitMaps);
+  if LenOw < LenImgs then
+    SetLength(FOwnsBitMaps, LenImgs);
+
+  if FBitMaps[AIndex] = nil then
+  Begin
+    FBitMaps[AIndex] := TBitmap.Create(1000, 1000);
+    FOwnsBitMaps[AIndex] := true;
+  End;
+
+end;
+
 procedure TIsMediaCapture.SampleVideoBufferReady(Sender: TObject;
   const ATime: TMediaTime);
 var
@@ -1004,11 +1041,12 @@ begin
       Exit;
 
     if FCurSynceBitmapBusy then
-    begin
-      ISIndyUtilsException(Self,
-        'SampleVideoBufferReady >> if FCurSynceBitmapBusy then');
+     Begin
+//      ISIndyUtilsException(Self,
+//        'SampleVideoBufferReady >> if FCurSynceBitmapBusy then');
+      Sleep(1);
       Exit;
-    end;
+     End;
 
     ThisTime := ATime.ToDateTime;
     If ThisTime < 100 then
@@ -1027,8 +1065,6 @@ begin
       Begin
         ISIndyUtilsException(Self, 'SmpBufrRdy Process Time = ' +
           FormatDateTime('yy/mm/dd hh:nn:ss.zzz', now - ThisTime));
-        // ISIndyUtilsException(Self, 'SmpBufrRdy Process Time = ' +
-        // FormatDateTime('hh:nn:ss.zzz', now - ThisTime));
       End;
     end;
 
@@ -1045,6 +1081,9 @@ begin
               FSyncDev := Sender;
               FSyncTime := FMediaStopWatch.Elapsed;
               FSyncIndex := idx;
+
+              if (FBitMaps[idx] = nil) then
+                OwnsBitMapAt(idx);
               if (FBitMaps[idx] <> nil) then
               begin
                 if FSyncBitmap and IsNotMainThread then
@@ -1059,15 +1098,10 @@ begin
                   BitMapSync
               End
               Else
-              Begin
+              begin
                 ISIndyUtilsException(Self,
                   '#Sample Buffer ready (FBitMaps[idx]=nil)');
-                FCurSynceBitmap := nil;
-                if FVideoComsChannels <> nil then
-                  FCurSynceBitmap := ComsBitMap;
-                if FCurSynceBitmap <> nil then
-                  FVideoDevices[idx].SampleBufferToBitmap
-                    (FCurSynceBitmap, true);
+                Raise Exception.Create('FBitMaps[idx]=nil');
               end;
 
               if FCurSynceBitmap <> nil then
@@ -1093,7 +1127,7 @@ begin
             if FLockObjectDwell.TotalMilliseconds > 500 then
               If FTempErrorCount < 4 then
               Begin
-                ErrorMessage('# SmpBufrRdy Time to Process = ' +
+                ApplicationFlagThreadMsg(Self,' SmpBufrRdy Time to Process = ' +
                   FLockObjectDwell.ToString);
                 inc(FTempErrorCount);
               End;
@@ -1171,6 +1205,7 @@ begin
         Try
           FCaptureLockObj.Enter;
           FSendImageThread := TThreadTxComImage.Create(Self);
+          FSendImageThread.AcceptableQueueLenth:= FVideoMaxQueue;
           FSendImageThread.Resume;
         finally
           FCaptureLockObj.Release;
@@ -1264,11 +1299,13 @@ begin
 end;
 
 procedure TIsMediaCapture.SetOnSendBitMap(const Value: TSentBitMapEvent);
+// AlwaysSyncOnSendBitMap
 begin
   FOnSendBitMap := Value;
   if Assigned(FOnSendBitMap) and (Length(FSentMaps) < 1) then
     SaveANumberOfCommsBitmaps(1);
 end;
+
 
 procedure TIsMediaCapture.SetVideoReturn(AReturn: TIsCaptureProc;
   AChoose: integer);
@@ -1402,8 +1439,10 @@ Var
   Rect: TRectf;
   Canvas: TCanvas;
   IntTime: Int64;
+  ThisSide: integer;
 begin
   FBitmap := TBitmap.Create(2000, 4000);
+  ThisSide := 1;
   while (fRunThread <> nil) and Not fRunThread.Terminated do
     Try
       FBitmap.Clear(TAlphaColorRec.Palegreen);
@@ -1414,18 +1453,44 @@ begin
         Canvas := FBitmap.Canvas;
         if Canvas <> nil then
         begin
-          TIsGraphics.DrawElipse(Rect, Canvas, TAlphaColorRec.red, 10,
-            0.9, False);
+          TIsGraphics.DrawElipse(Rect, Canvas, TAlphaColorRec.red, 10, 0.9,
+            False); // 20% send twice 200ms
+          Rect.Inflate(-20, -20);
+          // Tried simpler graphics Lines not circles
+          // Min effect on Processor util.
+          // TIsGraphics.DrawRect(Rect, Canvas, ThisSide, TAlphaColorRec.red, 10,
+          // 0.9, False);
+          // inc(ThisSide);
+          // if ThisSide > 4 then
+          // begin
+          // ThisSide := 1;
+          // Rect.Inflate(-20, -20);
+          // end;
         end;
         IntTime := Round(now * MediaTimeScale * SecsPerDay);
         SampleBufferReady(IntTime);
         // Now := MediaTime / MediaTimeScale / SecsPerDay;
-        Sleep(1000); // one per second
-//        Sleep(200); // five per second
-//        Sleep(100); // ten per second
-        Rect.Inflate(-20, -20);
-        // LogMediaError('TIsCaptureDeviceVideoTst.DoThreadRun::'+IntToStr(Round(Rect.Width))
-        // +IntToStr(Round(Rect.Width))+IntToStr(Round(Rect.Width))+IntToStr(Round(Rect.Width)));
+        // Sleep(1000); // one per second
+        Sleep(50); // 5 per second      10% every 400msecs 205 if sent twice
+        // Sleep(100); // ten per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
+        inc(IntTime, 10);
+         SampleBufferReady(IntTime); // send twice  CPU 19% 25%
+        Sleep(50); // 5 per second
       end;
     Except
       On E: Exception do

@@ -109,6 +109,7 @@ type
     // Start new followon  - cNewIPLink
     Procedure ClearReferences;
     // Procedure BeforeContextRun(AContext:TIdContext);
+    Procedure ReportBadActor( AIPDetails:String);
 {$IFNDEF  SuppressIPMetering}
     Procedure CalAveSrvReadTime(ASample: TTimeSpan);
     Procedure CalAveTransProcTime(ASample: TTimeSpan);
@@ -216,7 +217,7 @@ type
     FBusyLock: TCriticalSection;
   Private
     FServerClosing: Boolean;
-    FLogsMissed: Integer;
+    FLogsMissed, FAllChannelsCallCount: Integer;
     FCurrentAddresses, FLogList: TStringList;
     // TIdThreadSafeStringList;
     FListOfRegConnections: TIdThreadSafeStringList;
@@ -328,7 +329,6 @@ Var
 {$IFDEF Debug}
   GlobalDbugRegisteredAs: AnsiString; // Match FRegisteredAs
 {$ENDIF}
-
 implementation
 
 uses {MonitorTestObjs,} IsNavUtils, ISIndyUtils, IsGeneralLib,
@@ -688,13 +688,22 @@ Var
   IpIdx: Integer;
   IObj: TBusyCheckCalls;
   IpStr: string;
-begin
-  if FServerClosing then
+  ReportNewIP:Boolean;
+ begin
+   ReportNewIP:=False;
+   if FServerClosing then
     Exit;
-  if AContext = nil then
-    Exit;
-  if AContext.Connection = nil then
-    Exit;
+
+  if FAllChannelsCallCount > 100 then
+       FAllChannelsCallCount :=0;
+  if FAllChannelsCallCount = 0 then
+    ApplicationFlagThreadMsg('FAllChannelsCallCount = 0',True);
+  Inc(FAllChannelsCallCount);
+  if (AContext = nil)or(AContext.Connection = nil) then
+    Begin
+     ApplicationFlagThreadMsg('CheckBusyOnConnect No Cnxt Detail');
+     Exit;
+    End;
   // While Testing
   ApplicationFlagThreadMsg('CheckBusyOnConnect ' + AContext.CtxTextId);
   Try
@@ -712,10 +721,13 @@ begin
         begin
           IObj := TBusyCheckCalls.Create(FTimeLimitFor80Calls, IpStr);
           FCurrentAddresses.AddObject(IpStr, IObj);
+          ReportNewIP:=True;
         end;
       finally
         BusyLockRelease;
       end;
+    if ReportNewIP then
+          ApplicationFlagThreadMsg('ReportNewIP ' + IpStr);
 
     if IObj <> nil then
       if not IObj.NotTooBusy(FTimeLimitFor80Calls) then
@@ -1315,7 +1327,7 @@ begin
               Idx := -1
             Else
               Idx := LRegObjs.IndexOfObject(ASession);
-            // While Testing
+
 
             if Idx < 0 then
               // While Testing
@@ -2382,7 +2394,7 @@ Var
   TrnctType: TTCPTransactionTypes;
   SessionRandomKey, Key, ResponseData, DataToSend: AnsiString;
   // IndexState: AnsiChar;
-  Trans: AnsiString;
+  RptId,Trans: AnsiString;
 
 begin
   Result := false;
@@ -2412,7 +2424,9 @@ begin
     SessionRandomKey := RandomKey;
     if SessionKey < 2.0 then
     Begin
-      ISIndyUtilsException(Self, 'Accept#Start UA ' + PortId);
+      RptId:=PortId;
+      ISIndyUtilsException(Self, 'Accept#Start UA ' + RptId);
+      ReportBadActor(RptId);
       // SendError
       ResponseData := 'UA' + 'Failed Connection Decode using 1.676669';
       // no SessionRandomKey sent
@@ -2573,8 +2587,8 @@ begin
 
     // while testing
     ApplicationFlagThreadMsg('ClearReferences ' + PortId);
-    // if GblRptRegConnectiononSrvr then
-    ISIndyUtilsException(Self, s + ' #ClearReferences');
+    if GblRptRegConnectiononSrvr then
+      ISIndyUtilsException(Self, s + ' #ClearReferences');
   except
     On E: Exception do
     Begin
@@ -2750,6 +2764,8 @@ begin
             ApplicationFlagThreadMsg('Closing Open Context:' + PortId);
           FServerContext.FSessionClosing := True;
         End;
+// While Testing
+      ApplicationFlagThreadMsg('ClearReferences in Destroy ' + PortId);
       ClearReferences;
     finally
       try
@@ -3739,6 +3755,12 @@ begin
   End;
 end;
 
+procedure TISIndyTCPSvrSession.ReportBadActor(AIPDetails: String);
+begin
+  if Pos('<No Address>',AIPDetails)<1 then
+      GlobalReportBadActor(FServerObject,'TISIndyTCPSvrSession '+ AIPDetails);
+end;
+
 function TISIndyTCPSvrSession.ResetServer(AConnectData: AnsiString): AnsiString;
 begin
   Result := '';
@@ -3983,9 +4005,10 @@ procedure TISIndyTCPSvrSession.WasClosedForcfullyOrGracefully;
   Session is Owned by Context }
 begin
   Try
-    if GblLogAllChlOpenClose then
-      ApplicationFlagThreadMsg(Self,
-        'TISIndyTCPSvrSession.WasClosedForcfullyOrGracefully ' + TextID);
+    // While Testing
+    // if GblLogAllChlOpenClose then
+    ApplicationFlagThreadMsg(Self,
+      'TISIndyTCPSvrSession.WasClosedForcfullyOrGracefully ' + TextID);
     ClearReferences; // Session is closed must remove references
     if not FInSessionDestroy then
       inherited;
@@ -4111,6 +4134,8 @@ begin
   FPort := APort;
   FreeOnTerminate := True;
   Inherited Create(false);
+// while testing block TestServer
+  ApplicationFlagThreadMsg('TIsMonitorTCPAppServer.TTstThrd.Create',True);
 end;
 
 procedure TIsMonitorTCPAppServer.TTstThrd.Execute;
@@ -4174,6 +4199,9 @@ end;
 
 constructor TIsMonitorTCPAppServer.Create(AIpAddress: String; APort: Integer);
 begin
+ // while testing block TestServer
+  ApplicationFlagThreadMsg('TIsMonitorTCPAppServer.Create',True);
+
   if Assigned(GlobalCountOfComsObjectTypes) then
     GlobalCountOfComsObjectTypes.CountComsTypes(Self, True);
   FTestThread := TTstThrd.Create(AIpAddress, APort);
@@ -4311,5 +4339,4 @@ begin
     End;
   ApplicationFlagThreadMsg('Cleanup Terminated OuterLoop');
 end;
-
 end.

@@ -24,6 +24,9 @@
         <Projects Include="Z:\RogerHome\RepositoryHg\InnovaSolHomeOnSalmon\Delphi Projects\MultiPlatDev\MobileDeviceComms\FmxSendTestGenerator\PrototypeWindowsOnlySendTest.dproj">
             <Dependencies/>
         </Projects>
+        <Projects Include="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj">
+            <Dependencies/>
+        </Projects>
         <Projects Include="VideoCommsExamples\VCLApplicationSrver.dproj">
             <Dependencies/>
         </Projects>
@@ -43,9 +46,6 @@
             <Dependencies/>
         </Projects>
         <Projects Include="..\..\..\PrivateGit\RogersLazarus\LazSharedCode\MemoryTests\dynamic_array_tst.dproj">
-            <Dependencies/>
-        </Projects>
-        <Projects Include="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj">
             <Dependencies/>
         </Projects>
     </ItemGroup>
@@ -119,6 +119,15 @@
     <Target Name="PrototypeWindowsOnlySendTest:Make">
         <MSBuild Projects="Z:\RogerHome\RepositoryHg\InnovaSolHomeOnSalmon\Delphi Projects\MultiPlatDev\MobileDeviceComms\FmxSendTestGenerator\PrototypeWindowsOnlySendTest.dproj" Targets="Make"/>
     </Target>
+    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr">
+        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj"/>
+    </Target>
+    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr:Clean">
+        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr:Make">
+        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj" Targets="Make"/>
+    </Target>
     <Target Name="VCLApplicationSrver">
         <MSBuild Projects="VideoCommsExamples\VCLApplicationSrver.dproj"/>
     </Target>
@@ -182,23 +191,14 @@
     <Target Name="dynamic_array_tst:Make">
         <MSBuild Projects="..\..\..\PrivateGit\RogersLazarus\LazSharedCode\MemoryTests\dynamic_array_tst.dproj" Targets="Make"/>
     </Target>
-    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr">
-        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj"/>
-    </Target>
-    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr:Clean">
-        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj" Targets="Clean"/>
-    </Target>
-    <Target Name="PrototypeWindowsOnlyDummyImagesForAppSrvr:Make">
-        <MSBuild Projects="VideoCommsExamples\ProtoTypeMobile\PrototypeWindowsOnlyDummyImagesForAppSrvr.dproj" Targets="Make"/>
-    </Target>
     <Target Name="Build">
-        <CallTarget Targets="VclImageDemo;FMXImageDemo;TCPClientDemoApp;FMXDummyImagesForAppSrvr;FMXD11DummyImagesForAppSrvr;ProjectDoTimestamp;PrototypeWindowsOnlySendTest;VCLApplicationSrver;ConsoleAppDemoService;TCPApplicationsDemoService;AlexDummyImagesForAppSrvrWin7VmD11;ExportFmxWindowsUseCammeraForAppSrvr;ExportFmxWindowsDummyImagesForAppSrvr;dynamic_array_tst;PrototypeWindowsOnlyDummyImagesForAppSrvr"/>
+        <CallTarget Targets="VclImageDemo;FMXImageDemo;TCPClientDemoApp;FMXDummyImagesForAppSrvr;FMXD11DummyImagesForAppSrvr;ProjectDoTimestamp;PrototypeWindowsOnlySendTest;PrototypeWindowsOnlyDummyImagesForAppSrvr;VCLApplicationSrver;ConsoleAppDemoService;TCPApplicationsDemoService;AlexDummyImagesForAppSrvrWin7VmD11;ExportFmxWindowsUseCammeraForAppSrvr;ExportFmxWindowsDummyImagesForAppSrvr;dynamic_array_tst"/>
     </Target>
     <Target Name="Clean">
-        <CallTarget Targets="VclImageDemo:Clean;FMXImageDemo:Clean;TCPClientDemoApp:Clean;FMXDummyImagesForAppSrvr:Clean;FMXD11DummyImagesForAppSrvr:Clean;ProjectDoTimestamp:Clean;PrototypeWindowsOnlySendTest:Clean;VCLApplicationSrver:Clean;ConsoleAppDemoService:Clean;TCPApplicationsDemoService:Clean;AlexDummyImagesForAppSrvrWin7VmD11:Clean;ExportFmxWindowsUseCammeraForAppSrvr:Clean;ExportFmxWindowsDummyImagesForAppSrvr:Clean;dynamic_array_tst:Clean;PrototypeWindowsOnlyDummyImagesForAppSrvr:Clean"/>
+        <CallTarget Targets="VclImageDemo:Clean;FMXImageDemo:Clean;TCPClientDemoApp:Clean;FMXDummyImagesForAppSrvr:Clean;FMXD11DummyImagesForAppSrvr:Clean;ProjectDoTimestamp:Clean;PrototypeWindowsOnlySendTest:Clean;PrototypeWindowsOnlyDummyImagesForAppSrvr:Clean;VCLApplicationSrver:Clean;ConsoleAppDemoService:Clean;TCPApplicationsDemoService:Clean;AlexDummyImagesForAppSrvrWin7VmD11:Clean;ExportFmxWindowsUseCammeraForAppSrvr:Clean;ExportFmxWindowsDummyImagesForAppSrvr:Clean;dynamic_array_tst:Clean"/>
     </Target>
     <Target Name="Make">
-        <CallTarget Targets="VclImageDemo:Make;FMXImageDemo:Make;TCPClientDemoApp:Make;FMXDummyImagesForAppSrvr:Make;FMXD11DummyImagesForAppSrvr:Make;ProjectDoTimestamp:Make;PrototypeWindowsOnlySendTest:Make;VCLApplicationSrver:Make;ConsoleAppDemoService:Make;TCPApplicationsDemoService:Make;AlexDummyImagesForAppSrvrWin7VmD11:Make;ExportFmxWindowsUseCammeraForAppSrvr:Make;ExportFmxWindowsDummyImagesForAppSrvr:Make;dynamic_array_tst:Make;PrototypeWindowsOnlyDummyImagesForAppSrvr:Make"/>
+        <CallTarget Targets="VclImageDemo:Make;FMXImageDemo:Make;TCPClientDemoApp:Make;FMXDummyImagesForAppSrvr:Make;FMXD11DummyImagesForAppSrvr:Make;ProjectDoTimestamp:Make;PrototypeWindowsOnlySendTest:Make;PrototypeWindowsOnlyDummyImagesForAppSrvr:Make;VCLApplicationSrver:Make;ConsoleAppDemoService:Make;TCPApplicationsDemoService:Make;AlexDummyImagesForAppSrvrWin7VmD11:Make;ExportFmxWindowsUseCammeraForAppSrvr:Make;ExportFmxWindowsDummyImagesForAppSrvr:Make;dynamic_array_tst:Make"/>
     </Target>
     <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
 </Project>

@@ -49,6 +49,8 @@ function TDemoTCPBasicServer.CommsServer: TIsIndyApplicationServer;
 begin
   If FCommsServer = nil then
   begin
+// While testing
+    ApplicationFlagThreadMsg(self,'CommsServer Create');
     FCommsServer := TIsIndyApplicationServer.Create(nil);
     FCommsServer.OnSessionAnsiStringAction := OnAnsiStringRx;
     FCommsServer.OnSessionStringAction := OnStringActionRX;
@@ -111,6 +113,7 @@ begin
   GblRptRegConnectiononSrvr := true;
 {$ENDIF}
   // For demo Also class function TAppObj.AppObj: TAppObj;
+  ISIndyUtilsException(self, 'ServiceCreate #Application Logging Done');
 
   if Not FileExists(IniFileNameFromExe) then
     Try
@@ -138,9 +141,14 @@ begin
     ISIndyUtilsException(self, '#Server default port =' +
       IntToStr(FCommsServer.DefaultPort));
     ISIndyUtilsException('', FCommsServer.ServerDetailsAsText);
-    TestServer;
-    FTimeInLog := TIsFifteenMinuteLogger.Create;
-    ISIndyUtilsException(self, 'Starting');
+
+ // while testing block TestServer
+    ApplicationFlagThreadMsg('While testing block TestServer',True);
+//   TestServer;
+    ApplicationFlagThreadMsg('While testing block TIsFifteenMinuteLogger',True);
+//    FTimeInLog := TIsFifteenMinuteLogger.Create;
+
+    ISIndyUtilsException(self, 'Created');
   Except
     On E: Exception do
     Begin
@@ -154,8 +162,8 @@ end;
 procedure TDemoTCPBasicServer.ServiceDestroy(Sender: TObject);
 begin
   Try
-    FCommsServer.free;
-    FTestServer.free;
+    FreeAndNil(FCommsServer);
+     FreeAndNil(FTestServer);
     if FTimeInLog <> nil then
       FTimeInLog.Terminate;
   Except

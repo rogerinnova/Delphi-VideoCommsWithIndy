@@ -558,6 +558,7 @@ Type
     // The Read thread loops thru read loop until terminated or read loop returns false
     Function ReadLoop: Boolean;
     Function WriteLoop: Boolean;
+    Function DplxWriteNoWaitTryLock: Boolean;
     Function AddNoWaitSyncCommand(ACommand: TNoWaitRtnThrdData): integer;
     function DoSimpleDuplexRemoteAction(ACommand: ansistring): ansistring;
     // Sets up a relay service frm TISIndyTCPFullDuplexClient DoSimpleDuplexRemoteAction
@@ -565,7 +566,6 @@ Type
     Function SetOngoingConnections(AConnectData: ansistring): ansistring;
     Function DropCoupledSession: ansistring;
     Function TrySetFullDuplex: Boolean;
-    Function DplxWriteNoWaitCriticalSectionLock: TCriticalSection;
     procedure SetSynchronizeResults(const Value: Boolean);
     procedure SyncReturnDuplxCltNW;
     procedure ProcessAndFreeNwCommand(Var ACommand: TWaitData);
@@ -910,6 +910,7 @@ Procedure FreeAndNilDuplexChannel(const [ref] AChnl
 Function SpanMult(ATSpan: TTimeSpan; AMultBy: integer): TTimeSpan;
 Function GlobalUsageCounts: string;
 Procedure GblIndyComsObjectFinalize;
+Procedure GlobalReportBadActor(ASrv:TObject; AText:String);
 
 Var
   GblIndyComsInFinalize: Boolean = False;
@@ -5132,7 +5133,7 @@ begin
     // while testing
     ApplicationFlagThreadMsg(Self, 'Base WasClosedForcfullyOrGracefully '
       + PortId);
-    // if GblLogAllChlOpenClose then
+     if GblLogAllChlOpenClose then
     ISIndyUtilsException(Self,
       TextID + ' # WasClosedForcfullyOrGracefully Object Duration ' +
       Duration.ToString);
@@ -5165,19 +5166,13 @@ begin
   Except
     on EE: EInvalidPointer do
     begin
-      // while testing
       ApplicationFlagThreadMsg
-        ('TISIndyTCPBase.WasClosedForcfullyOrGracefullyock::' + EE.Message);
-      ISIndyUtilsException(Self, EE,
-        '#TISIndyTCPBase.WasClosedForcfullyOrGracefully');
+        (Self,EE,'EE TISIndyTCPBase.WasClosedForcfullyOrGracefullyock::');
       FConnection := nil;
     end;
     on E: Exception do
     begin
-      // while testing
-      WritelnIfPossible('TISIndyTCPBase.WasClosedForcfullyOrGracefully' +
-        E.Message);
-      ISIndyUtilsException(Self, E,
+      ApplicationFlagThreadMsg(Self, E,
         '#TISIndyTCPBase.WasClosedForcfullyOrGracefully');
       FConnection := nil;
     end;
@@ -5730,7 +5725,7 @@ begin
   // TISIndyTCPBase.SendTransaction Will SetFullDuplex(false)
   // SetFullDuplex will
   // Wait until readThread Releases
-  if DplxWriteNoWaitCriticalSectionLock.TryEnter then
+  if DplxWriteNoWaitTryLock then
     Try
       if FNoWaitRtnThrdData = nil then
       begin
@@ -5870,12 +5865,26 @@ begin
   end;
 end;
 
-function TISIndyTCPFullDuplexClient.DplxWriteNoWaitCriticalSectionLock
-  : TCriticalSection;
+function TISIndyTCPFullDuplexClient.DplxWriteNoWaitTryLock: Boolean;
+Var
+  WaitNo: integer;
 begin
   If fDplxWriteNoWaitCriticalSectionLock = nil then
     fDplxWriteNoWaitCriticalSectionLock := TCriticalSection.Create;
-  Result := fDplxWriteNoWaitCriticalSectionLock;
+  WaitNo := 10;
+  Result := False;
+  While not Result and (WaitNo > 0) do
+  begin
+    Result := fDplxWriteNoWaitCriticalSectionLock.TryEnter;
+    if Not Result then
+    Begin
+      Dec(WaitNo);
+      if WaitNo < 1 then
+        ApplicationFlagThreadMsg(Self, 'No Despatch Lock ' + PortId)
+      Else
+        Sleep(20);
+    End
+  end;
 end;
 
 function TISIndyTCPFullDuplexClient.DropAllRemoteSessions: Boolean;
@@ -5966,8 +5975,6 @@ end;
 
 function TISIndyTCPFullDuplexClient.FullDuplexDispatchNoWait(AData: ansistring;
   AMaxQueue: integer): integer;
-Var
-  WaitNo: integer;
 begin
   Result := AMaxQueue;
   if fReleaseThreads then
@@ -5975,54 +5982,39 @@ begin
 
   If TrySetFullDuplex Then
   Begin
-    WaitNo := 10;
-    While not DplxWriteNoWaitCriticalSectionLock.TryEnter do
-    begin
-      Dec(WaitNo);
-      if WaitNo < 1 then
-      Begin
-        ISIndyUtilsException(Self, '#No Despatch Lock ' + PortId);
-        WritelnIfPossible('No Despatch Lock ' + PortId);
-        raise EExceptionIsComsNotExpected.Create('No Despatch Lock Port ='
-          + PortId);
-      End
-      Else
-        Sleep(1000);
-    end;
-    Try
-      if FWaiting <> nil then
-        if AMaxQueue < 0 then // Priority clear queue
-        Begin
-          FreeAndNil(FWaiting);
-          FCurrentQueueOfRequests := 0;
-          ISIndyUtilsException(Self, '#Clear Despatch Queue ' + PortId);
-          // while testing
-          WritelnIfPossible('Clear Despatch Queue ' + PortId);
-        End
-        Else if AMaxQueue > 0 then
-          if FCurrentQueueOfRequests > AMaxQueue then
-          begin
-            FWaiting.Pop(FWaiting).Free;
-            Dec(FCurrentQueueOfRequests);
-            if FRpt50Pops < 1 then
-            Begin
-              ISIndyUtilsException(Self, '#Rpt50Pops > AMaxQueue =' +
-                IntToStr(AMaxQueue) + ' Port:' + PortId);
-              FRpt50Pops := 50;
-            End
-            Else
-              Dec(FRpt50Pops);
-          end;
-      if FWaiting = nil then
-      begin
-        FWaiting := TWaitData.Create(AData);
-        FCurrentQueueOfRequests := 1;
-      end
-      else if AData <> '' then // Not A Poll
-        FCurrentQueueOfRequests := FWaiting.Push(AData);
-    Finally
-      fDplxWriteNoWaitCriticalSectionLock.Release;
-    end;
+    if DplxWriteNoWaitTryLock then
+      Try
+        if FWaiting <> nil then
+          if AMaxQueue < 0 then // Priority clear queue
+          Begin
+            FreeAndNil(FWaiting);
+            FCurrentQueueOfRequests := 0;
+            ApplicationFlagThreadMsg(Self, 'Clear Despatch Queue ' + PortId);
+          End
+          Else if AMaxQueue > 0 then
+            if FCurrentQueueOfRequests > AMaxQueue then
+            begin
+              FWaiting.Pop(FWaiting).Free;
+              Dec(FCurrentQueueOfRequests);
+              if FRpt50Pops < 1 then
+              Begin
+                ISIndyUtilsException(Self, '#Rpt50Pops > AMaxQueue =' +
+                  IntToStr(AMaxQueue) + ' Port:' + PortId);
+                FRpt50Pops := 50;
+              End
+              Else
+                Dec(FRpt50Pops);
+            end;
+        if FWaiting = nil then
+        begin
+          FWaiting := TWaitData.Create(AData);
+          FCurrentQueueOfRequests := 1;
+        end
+        else if AData <> '' then // Not A Poll
+          FCurrentQueueOfRequests := FWaiting.Push(AData);
+      Finally
+        fDplxWriteNoWaitCriticalSectionLock.Release;
+      end;
   End;
   Result := FCurrentQueueOfRequests;
 end;
@@ -6796,6 +6788,10 @@ Var
   PollLast: TTimeSpan; // used to confirm FNextPoll is updated
   WS1: string;
 begin
+  if GlobalSelectDebugChn = nil then
+    // Assign first channel
+    GlobalSelectDebugChn := Self;
+
   FIsDebugchnl := Self = GlobalSelectDebugChn;
   if FIsDebugchnl and (GlobalSelectDebugTCP = nil) and Assigned(FConnection)
   then
@@ -6825,7 +6821,7 @@ begin
           // SetFullDuplex will
           // Wait until ReadThread Releases
           Try
-            if DplxWriteNoWaitCriticalSectionLock.TryEnter then
+            if DplxWriteNoWaitTryLock then
               try
                 NxtSend := FNoWaitRtnThrdData.Pop(FNoWaitRtnThrdData)
                   as TNoWaitRtnThrdData;
@@ -6863,7 +6859,7 @@ begin
         else if (FWaiting <> nil) then
         begin
           // Do Duplex Wait List Stuff
-          if DplxWriteNoWaitCriticalSectionLock.TryEnter then
+          if DplxWriteNoWaitTryLock then
             try
               NxtSend := FWaiting.Pop(FWaiting);
               Dec(FCurrentQueueOfRequests);
@@ -6920,10 +6916,10 @@ begin
           if fDplxWriteNoWaitCriticalSectionLock = nil then
           Begin
             // ISIndyUtilsException(Self,TextId+'# fDplxWriteNoWaitCriticalSectionLock = nil in loop');
-            Sleep(1000);
+            Sleep(200);
           End
           else if (FWaiting = nil) And (FNoWaitRtnThrdData = nil) then
-            Sleep(1000)
+            Sleep(200)
           else
             Sleep(3);
         End
@@ -7939,6 +7935,31 @@ Begin
   End;
 End;
 
+Var
+  BadActorLog:TLogFile=nil;
+
+Procedure GlobalReportBadActor(ASrv:TObject; AText:String);
+var
+  FileName,LogText:String;
+Begin
+ if BadActorLog=nil then
+   if Not GblIndyComsInFinalize then
+      Begin
+        FileName:=ExceptionLogName;
+        FileName:=ChangeFileExt(FileName,'_BadAct.Text');
+        BadActorLog:=TLogFile.Create(FileName,True,100000,True,True);
+        BadActorLog.LogALine('#Start Log');
+      End;
+ LogText:=AText;
+ if ASrv is TObject then
+    LogText:='Srv is '+(ASrv as TObject).ClassName+'   '+LogText;
+
+ if BadActorLog<>nil then
+   BadActorLog.LogALine(LogText);
+End;
+
+
+
 { TNoWaitRtnThrdData }
 
 constructor TNoWaitRtnThrdData.Create(ACommand: ansistring;
@@ -8088,6 +8109,7 @@ cEndTimeStamp := 'ETStamp#';
 
 Finalization
 
+FreeAndNil(BadActorLog);
 GblIndyComsObjectFinalize;
 
 end.

@@ -456,8 +456,11 @@ Begin
   Begin
     GLogISIndyUtilsException := true;
     ISIndyUtilsException('SetExceptionLog',
-      '# Auto Set GLogISIndyUtilsException');
-  end;
+      '# Auto Set GLogISIndyUtilsException Log= '+AExceptLogName);
+  end
+   Else
+   ISIndyUtilsException('SetExceptionLog',
+      '# Exception Log= '+AExceptLogName);
 end;
 
 Function ExceptionLogName: string;
@@ -584,11 +587,11 @@ Begin
 {$IFDEF Debug}
     if ConsoleFile = nil then
       Try
+        PurgeConsoleFiles;
+
         FileNm := 'Console' + IntToStr(TThread.CurrentThread.ThreadID) + '.txt';
         FileNm := ChangeFileExt(ParamStr(0), FileNm);
 
-        if FileExists(FileNm) then
-          DeleteFile(FileNm);
         ConsoleFile := TLogFile.Create(FileNm, true, 1000000, False, true);
       Except
         FreeAndNil(ConsoleFile);
